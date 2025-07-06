@@ -1,0 +1,10 @@
+all:
+  children:
+    controlplane:
+      hosts:
+        control-node:
+          ansible_host: 54.210.239.247
+    worker:
+      hosts:
+        worker-node:
+          ansible_host: 54.166.111.27

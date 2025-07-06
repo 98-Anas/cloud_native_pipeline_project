@@ -1,0 +1,50 @@
+stages:
+  - test
+  - build
+  - dockerize
+  - push
+  - deploy
+  - smoke-test
+
+variables:
+  DOCKER_DRIVER: overlay2
+
+before_script:
+  - export TAG=latest
+
+test:
+  stage: test
+  script:
+    - bash app/mvnw test
+
+build:
+  stage: build
+  script:
+    - bash app/mvnw clean package -DskipTests
+
+dockerize:
+  stage: dockerize
+  script:
+    - docker build -t $ECR_URL:$TAG .
+
+push:
+  stage: push
+  script:
+    - echo $AWS_SECRET_ACCESS_KEY | docker login -u $AWS_ACCESS_KEY_ID --password-stdin $ECR_URL
+    - docker push $ECR_URL:$TAG
+
+deploy:
+  stage: deploy
+  script:
+    - echo "$KUBECONFIG_CONTENT" > kubeconfig.yaml
+    - export KUBECONFIG=kubeconfig.yaml
+    - export TAG=latest
+    - envsubst < k8s/deployment.tpl.yml > k8s/deployment.yml
+    - kubectl apply -f k8s/deployment.yml
+    - kubectl apply -f k8s/service.yml
+
+
+smoke-test:
+  stage: smoke-test
+  script:
+    - curl -f http://$PUBLIC_NODE_IP:30080/actuator/health

@@ -1,0 +1,21 @@
+- name: Install k3s on control plane
+  shell: |
+    curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 644" sh -
+  args:
+    executable: /bin/bash
+
+- name: Wait for k3s server to be ready
+  shell: "kubectl get nodes"
+  register: result
+  retries: 10
+  delay: 5
+  until: result.rc == 0
+
+- name: Fetch node token
+  slurp:
+    src: /var/lib/rancher/k3s/server/node-token
+  register: token_raw
+
+- name: Set fact for join token
+  set_fact:
+    join_token: "{{ token_raw.content |b64decode | trim }}"

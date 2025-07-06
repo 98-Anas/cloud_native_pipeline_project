@@ -1,0 +1,7 @@
+- name: Join worker node to cluster
+  shell: |
+    curl -sfL https://get.k3s.io | \
+    K3S_URL="https://{{ hostvars['control-node']['ansible_host'] }}:6443" \
+    K3S_TOKEN="{{ hostvars['control-node']['join_token'] }}" sh -
+  args:
+    executable: /bin/bash

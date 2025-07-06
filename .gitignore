@@ -1,0 +1,47 @@
+# Ignore Maven build output
+app/target/
+
+# Ignore Gradle output if present
+app/build/
+
+# Ignore IntelliJ / Eclipse / VS Code project files (optional)
+app/.idea/
+app/*.iml
+app/*.class
+app/*.log
+app/.vscode/
+
+
+# Ignore OS-specific files
+.DS_Store
+Thumbs.db
+
+# Ignore kubeconfigs or secrets
+kubeconfig.yaml
+*.pem
+*.key
+*.crt
+*.env
+
+# Ignore Docker image layer cache
+**/.dockerignore
+**/.env
+**/.docker/
+
+# Ignore Ansible retry files
+*ansible/*.retry
+
+# Ignore Terraform files (optional)
+*terraform/*.tfstate
+*terraform/*.tfstate.*
+*terraform/.terraform/
+
+# Ignore YAML backups or temp files
+*~ 
+*.swp
+
+# Ignore compiled files or temp logs
+*app/target/.out
+*app/target/.jar
+*app/target/*.war
+*app/target/*.ear

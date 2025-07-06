@@ -1,0 +1,17 @@
+{
+  "control_plane_ip": {
+    "sensitive": false,
+    "type": "string",
+    "value": "54.210.239.247"
+  },
+  "ecr_repo_url": {
+    "sensitive": false,
+    "type": "string",
+    "value": "891612548125.dkr.ecr.us-east-1.amazonaws.com/springboot-app"
+  },
+  "worker_ip": {
+    "sensitive": false,
+    "type": "string",
+    "value": "54.166.111.27"
+  }
+}
