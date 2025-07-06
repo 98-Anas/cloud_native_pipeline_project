@@ -1,93 +1,263 @@
-# Cloud Native Spring Boot
+# Cloud-Native Spring Boot Pipeline
 
+## Overview
 
+This project implements a fully automated cloud-native pipeline for a Java Spring Boot application, leveraging:
 
-## Getting started
+* **Terraform** for AWS infrastructure (VPC, EC2 instances, ECR repository)
+* **Ansible** for configuring a k3s Kubernetes cluster on EC2
+* **Docker** for containerizing the Spring Boot application
+* **AWS ECR** for Docker image registry
+* **GitLab CI/CD** for end-to-end automation (build, test, push, deploy)
+* **Kubernetes** (k3s) for application deployment and exposure via NodePort
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+All stages—from infrastructure provisioning to deployment and smoke tests—are executed automatically via a GitLab CI/CD pipeline.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
+## Workflow Diagram
+![workflow](workflow.png)
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+---
 
+## Table of Contents
+
+1. [Prerequisites](#prerequisites)
+2. [Repository Structure](#repository-structure)
+3. [Phase 1: Infrastructure (Terraform)](#phase-1-infrastructure-terraform)
+4. [Phase 2: Configuration (Ansible)](#phase-2-configuration-ansible)
+5. [Phase 3: CI/CD Pipeline & Deployment](#phase-3-cicd-pipeline--deployment)
+6. [GitLab CI/CD Variables](#gitlab-cicd-variables)
+7. [Usage](#usage)
+8. [Cleanup](#cleanup)
+9. [License](#license)
+
+---
+
+## Prerequisites
+
+* **Local Machine** or VM with:
+
+  * Terraform v1.5+
+  * Ansible 2.9+
+  * Docker
+  * AWS CLI configured with valid credentials
+  * Git
+* **AWS Account** with permissions for EC2, VPC, ECR, IAM
+* **GitLab** account and a project to host this repository
+
+---
+
+## Repository Structure
+
+```text
+cloud_native_spring_boot/
+├── LICENSE
+├── README.md
+├── ansible
+│   ├── ansible.cfg
+│   ├── inventory.yml
+│   ├── playbook.yml
+│   ├── roles
+│   │   ├── common
+│   │   │   └── tasks
+│   │   │       └── main.yml
+│   │   ├── k3s_agent
+│   │   │   └── tasks
+│   │   │       └── main.yml
+│   │   └── k3s_control_plane
+│   │       └── tasks
+│   │           └── main.yml
+│   └── run.sh
+├── app
+│   ├── Dockerfile
+│   ├── Jenkinsfile
+│   ├── README.md
+│   ├── images
+│   │   ├── artifact.png
+│   │   ├── ecr.png
+│   │   ├── featureone.png
+│   │   ├── infra-diagram.jpg
+│   │   ├── pipeline-diagram.jpg
+│   │   ├── stage-view.png
+│   │   └── webhook.png
+│   ├── mvnw
+│   ├── mvnw.cmd
+│   ├── pom.xml
+│   ├── src
+│   │   ├── main
+│   │   │   ├── java
+│   │   │   │   └── com
+│   │   │   │       └── example
+│   │   │   │           └── demo
+│   │   │   │               ├── DemoApplication.java
+│   │   │   │               └── FeatureOneController.java
+│   │   │   └── resources
+│   │   │       └── application.properties
+│   │   └── test
+│   │       └── java
+│   │           └── com
+│   │               └── example
+│   │                   └── demo
+│   │                       └── DemoApplicationTests.java
+│   └── vars
+│       ├── buildDockerImage.groovy
+│       ├── pushAndScanECRImage.groovy
+│       ├── sonarAnalysis.groovy
+│       └── storeArtifact.groovy
+├── k8s
+│   ├── deployment.yml
+│   └── service.yml
+├── terraform
+│   ├── inventory.yml
+│   ├── main.tf
+│   ├── modules
+│   │   ├── ec2
+│   │   │   ├── main.tf
+│   │   │   └── variables.tf
+│   │   ├── ecr
+│   │   │   └── main.tf
+│   │   └── vpc
+│   │       └── main.tf
+│   ├── outputs.tf
+│   └── tf.json
+└── workflow.png
+
+30 directories, 41 files
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/98-Anas/cloud_native_spring_boot.git
-git branch -M main
-git push -uf origin main
+
+---
+
+## Phase 1: Infrastructure (Terraform)
+
+1. **Initialize Terraform**
+
+   ```bash
+   cd terraform
+   terraform init
+   ```
+2. **Apply configuration**
+
+   ```bash
+   terraform apply -auto-approve
+   ```
+3. **Outputs**
+
+   * `control_plane_ip`: Public IP of k3s control node
+   * `worker_ip`: Public IP of k3s worker node
+   * `ecr_repo_url`: AWS ECR repository URI
+
+---
+
+## Phase 2: Configuration (Ansible)
+
+1. **Prepare inventory** (`ansible/inventory.yml`):
+
+   ```yaml
+   all:
+     children:
+       controlplane:
+         hosts:
+           control-node:
+             ansible_host: <control_plane_ip>
+       worker:
+         hosts:
+           worker-node:
+             ansible_host: <worker_ip>
+   ```
+
+2. **Run playbook**
+
+   ```bash
+   cd ansible
+   ansible-playbook playbook.yml
+   ```
+
+3. **Verify cluster**
+
+   ```bash
+   ssh ubuntu@<control_plane_ip> kubectl get nodes
+   ```
+
+---
+
+## Phase 3: CI/CD Pipeline & Deployment
+
+1. **Spring Boot Build & Docker**
+
+   ```bash
+   cd app
+   ./mvnw clean package -DskipTests
+   docker build -t springboot-app .
+   ```
+
+2. **Configure GitLab CI/CD**
+
+   * Add variables under **Settings > CI/CD > Variables** (see [GitLab CI/CD Variables](#gitlab-cicd-variables))
+
+3. **Push code**
+
+   ```bash
+   git add .
+   git commit -m "Initial pipeline setup"
+   git push origin main
+   ```
+
+4. **Pipeline stages**
+
+   * `test`: Run unit tests
+   * `build`: Package JAR
+   * `dockerize`: Build Docker image
+   * `push`: Push image to ECR
+   * `deploy`: Apply manifests to k3s
+   * `smoke-test`: Verify `/actuator/health`
+
+5. **Verify deployment**
+
+   ```bash
+   ssh ubuntu@<control_plane_ip>
+   kubectl get pods,svc
+   curl http://<control_plane_ip>:30080/actuator/health
+   ```
+
+---
+
+## GitLab CI/CD Variables
+
+| Variable Name           | Description                                              |
+| ----------------------- | -------------------------------------------------------- |
+| `AWS_ACCESS_KEY_ID`     | AWS IAM access key                                       |
+| `AWS_SECRET_ACCESS_KEY` | AWS IAM secret key                                       |
+| `ECR_URL`               | `<account>.dkr.ecr.<region>.amazonaws.com/repo-name`     |
+| `KUBECONFIG_CONTENT`    | Content of `/etc/rancher/k3s/k3s.yaml` from control node |
+| `PUBLIC_NODE_IP`        | Public IP of the k3s control-plane instance              |
+
+---
+
+## Check Nodes Connectivity
+
+Run the helper script to ensure SSH connectivity & deploy k3s:
+
+```bash
+chmod +x run.sh
+./run.sh
 ```
 
-## Integrate with your tools
+Also, it runs `ansible-playbook`.
 
-- [ ] [Set up project integrations](https://gitlab.com/98-Anas/cloud_native_spring_boot/-/settings/integrations)
+---
 
-## Collaborate with your team
+## Cleanup
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+To tear down AWS resources:
 
-## Test and Deploy
+```bash
+cd terraform
+terraform destroy -auto-approve
+```
 
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+---
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+This project is provided under the MIT License.See [LICENSE](LICENSE) for details.
