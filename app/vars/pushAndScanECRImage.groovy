@@ -12,6 +12,8 @@ def call() {
         export AWS_SESSION_TOKEN=${AWS_SESSION_TOKEN}
         aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 471112706112.dkr.ecr.us-east-1.amazonaws.com
         """
-        docker.image('471112706112.dkr.ecr.us-east-1.amazonaws.com/java-app:latest').push()
+        def image = docker.image("471112706112.dkr.ecr.us-east-1.amazonaws.com/java-app:${env.BUILD_ID}")
+        image.push()
+        image.push('latest')
     }
 }

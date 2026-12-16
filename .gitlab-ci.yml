@@ -1,50 +1,76 @@
+# Test the app, build and push its image to ECR, deploy it to k3s, then check it answers.
+# Required CI/CD variables: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, ECR_URL,
+# KUBECONFIG_CONTENT, PUBLIC_NODE_IP. AWS_DEFAULT_REGION is optional; by default it
+# is read from ECR_URL (<account>.dkr.ecr.<region>.amazonaws.com/<repo>).
+
 stages:
   - test
   - build
-  - dockerize
-  - push
   - deploy
   - smoke-test
 
 variables:
-  DOCKER_DRIVER: overlay2
+  TAG: $CI_COMMIT_SHORT_SHA   # one image per commit, so every deploy rolls out
 
-before_script:
-  - export TAG=latest
+.aws-region: &aws-region
+  - export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-$(echo "$ECR_URL" | cut -d. -f4)}"
+  - export ECR_REGISTRY="${ECR_URL%%/*}"
 
 test:
   stage: test
+  image: maven:3.9-eclipse-temurin-17
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2"
+  cache:
+    key: maven
+    paths: [.m2/]
   script:
-    - bash app/mvnw test
+    - mvn -B -f app/pom.xml test
+  artifacts:
+    when: always
+    reports:
+      junit: app/target/surefire-reports/TEST-*.xml
 
-build:
+build-and-push:
   stage: build
+  image: docker:29
+  services:
+    - docker:29-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - bash app/mvnw clean package -DskipTests
-
-dockerize:
-  stage: dockerize
-  script:
-    - docker build -t $ECR_URL:$TAG .
-
-push:
-  stage: push
-  script:
-    - echo $AWS_SECRET_ACCESS_KEY | docker login -u $AWS_ACCESS_KEY_ID --password-stdin $ECR_URL
-    - docker push $ECR_URL:$TAG
+    - *aws-region
+    - apk add --no-cache aws-cli
+    - aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+    - docker build -t "$ECR_URL:$TAG" -t "$ECR_URL:latest" app
+    - docker push "$ECR_URL:$TAG"
+    - docker push "$ECR_URL:latest"
 
 deploy:
   stage: deploy
+  image: alpine/k8s:1.37.4
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - echo "$KUBECONFIG_CONTENT" > kubeconfig.yaml
-    - export KUBECONFIG=kubeconfig.yaml
-    - export TAG=latest
-    - envsubst < k8s/deployment.tpl.yml > k8s/deployment.yml
-    - kubectl apply -f k8s/deployment.yml
+    - *aws-region
+    - printf '%s\n' "$KUBECONFIG_CONTENT" > kubeconfig.yaml
+    - export KUBECONFIG="$PWD/kubeconfig.yaml"
+    # k3s nodes need registry credentials to pull from a private ECR repository.
+    - >
+      kubectl create secret docker-registry ecr-pull
+      --docker-server="$ECR_REGISTRY" --docker-username=AWS
+      --docker-password="$(aws ecr get-login-password)"
+      --dry-run=client -o yaml | kubectl apply -f -
+    - sed "s|\${ECR_URL}:\${TAG}|$ECR_URL:$TAG|" k8s/deployment.yml | kubectl apply -f -
     - kubectl apply -f k8s/service.yml
-
+    - kubectl rollout status deployment/springboot-app --timeout=180s
 
 smoke-test:
   stage: smoke-test
+  image: curlimages/curl:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - curl -f http://$PUBLIC_NODE_IP:30080/actuator/health
+    - curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "http://$PUBLIC_NODE_IP:30080/actuator/health"

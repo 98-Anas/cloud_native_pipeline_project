@@ -14,34 +14,36 @@ pipeline {
             }
         }
 
+        // This Jenkinsfile lives in app/, but Jenkins checks out the whole repository,
+        // so every Maven and Docker step runs inside app/.
         stage('Build') {
             steps {
-                sh 'mvn clean install -DskipTests'
+                dir('app') { sh 'mvn -B clean install -DskipTests' }
             }
         }
 
         stage('Unit Test') {
             steps {
-                sh 'mvn test'
-                junit 'target/surefire-reports/**/*.xml'
+                dir('app') { sh 'mvn -B test' }
+                junit 'app/target/surefire-reports/**/*.xml'
             }
         }
 
         stage('SonarQube Analysis') {
         steps {
-            sonarAnalysis()
+            dir('app') { sonarAnalysis() }
         }
     }
         
         stage('Store Artifact') {
             steps {
-                storeArtifact()
+                dir('app') { storeArtifact() }
             }
         }
 
         stage('Build Docker Image') {
             steps {
-                buildDockerImage()
+                dir('app') { buildDockerImage() }
             }
         }
 
@@ -53,8 +55,11 @@ pipeline {
     }
 
     post {
-        always {
+        success {
             echo 'Pipeline completed successfully!'
+        }
+        failure {
+            echo 'Pipeline failed.'
         }
     }
 }

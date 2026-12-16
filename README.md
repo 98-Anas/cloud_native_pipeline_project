@@ -205,12 +205,12 @@ cloud_native_spring_boot/
 
 4. **Pipeline stages**
 
-   * `test`: Run unit tests
-   * `build`: Package JAR
-   * `dockerize`: Build Docker image
-   * `push`: Push image to ECR
-   * `deploy`: Apply manifests to k3s
+   * `test`: Run unit tests (every branch)
+   * `build-and-push`: Build the image (the Dockerfile packages the JAR itself) and push it to ECR, tagged with the commit SHA and `latest`
+   * `deploy`: Refresh the ECR pull secret, apply the manifests to k3s with that commit's image, and wait for the rollout
    * `smoke-test`: Verify `/actuator/health`
+
+   Only `test` runs on other branches; the other stages run on the default branch.
 
 5. **Verify deployment**
 
@@ -231,6 +231,7 @@ cloud_native_spring_boot/
 | `ECR_URL`               | `<account>.dkr.ecr.<region>.amazonaws.com/repo-name`     |
 | `KUBECONFIG_CONTENT`    | Content of `/etc/rancher/k3s/k3s.yaml` from control node |
 | `PUBLIC_NODE_IP`        | Public IP of the k3s control-plane instance              |
+| `AWS_DEFAULT_REGION`    | Optional. Defaults to the region in `ECR_URL`            |
 
 ---
 

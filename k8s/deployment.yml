@@ -12,8 +12,28 @@ spec:
       labels:
         app: springboot-app
     spec:
+      imagePullSecrets:
+        - name: ecr-pull          # created by the CI deploy job
       containers:
       - name: app
-        image: ${ECR_URL}:${TAG}
+        image: ${ECR_URL}:${TAG}  # filled in by the CI deploy job
         ports:
         - containerPort: 8080
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 512Mi
